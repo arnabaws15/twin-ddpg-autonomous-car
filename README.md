@@ -1,390 +1,309 @@
-# ERA HW16: Reinforcement Learning Assignments
+# 🚗 TD3 Self-Driving Car Navigation
 
-This homework contains three reinforcement learning exercises:
-1. **GridWorld Value Iteration** - Classic tabular RL with policy evaluation
-2. **CityMap DQN Navigation** - Deep Q-Network for autonomous car navigation (discrete actions)
-3. **CityMap TD3 Navigation** - Twin Delayed DDPG for continuous car control
+A reinforcement learning agent that learns to navigate a car through city streets, hitting multiple targets in sequence while avoiding walls. Built with **TD3 (Twin Delayed DDPG)** algorithm from OpenAI.
 
----
+![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-red.svg)
+![PyQt6](https://img.shields.io/badge/PyQt6-6.0+-green.svg)
 
-## 📁 Files
+## 🎯 Results
 
-| File | Description |
-|------|-------------|
-| `gridworld_value_iteration.ipynb` | Jupyter notebook implementing Value Iteration on a 4x4 GridWorld |
-| `citymap_assignment.py` | PyQt6 application with DQN-based self-driving car (discrete actions) |
-| `citymap_assignment_v2.py` | **NEW!** PyQt6 application with TD3-based self-driving car (continuous steering) |
-| `ERA1S25.ipynb` | Reference TD3 implementation notebook |
-| `city_map.JPG` | Map image for the car navigation task |
+- **First successful completion**: Episode 47
+- **Consistent success rate**: ~95% after episode 58
+- **Learns to**: Navigate narrow streets, make sharp 90° turns, hit 4 targets in sequence
 
 ---
 
-## 1. GridWorld Value Iteration
-
-### Problem Description
-
-A 4×4 GridWorld where an agent starts at the top-left corner (state 0) and tries to reach the bottom-right corner (state 15).
-
-```
-|  0 |  1 |  2 |  3 |      START → Goal
-|  4 |  5 |  6 |  7 |
-|  8 |  9 | 10 | 11 |
-| 12 | 13 | 14 | 15 |      ↓ GOAL
-```
-
-### Configuration
-
-| Parameter | Value | Description |
-|-----------|-------|-------------|
-| Grid Size | 4×4 | 16 states total |
-| Actions | 4 | Up, Down, Left, Right |
-| Policy | Random | Equal probability (0.25) for each action |
-| Reward | -1 | For each move (0 at terminal) |
-| Gamma (γ) | 1.0 | No discounting |
-| Convergence | 1e-4 | Threshold for stopping |
-
-### Bellman Equation
-
-```
-V(s) = Σₐ π(a|s) Σₛ' P(s'|s,a) [R(s,a,s') + γV(s')]
-```
-
-### Results
-
-The algorithm converges after **471 iterations** with final values:
-
-```
-|  -59.42 |  -57.42 |  -54.28 |  -51.71 |
-|  -57.42 |  -54.57 |  -49.71 |  -45.14 |
-|  -54.28 |  -49.71 |  -40.85 |  -30.00 |
-|  -51.71 |  -45.14 |  -30.00 |    0.00 |
-```
-
-**Key Observations:**
-- Terminal state (15) has value 0
-- States closer to goal have higher (less negative) values
-- Starting state (0) has the most negative value (-59.42)
-- Grid symmetry is reflected in the value function
-
-### Running the Notebook
-
-```bash
-jupyter notebook gridworld_value_iteration.ipynb
-```
-
----
-
-## 2. CityMap DQN Navigation
-
-### Overview
-
-A self-driving car simulation using Deep Q-Network (DQN) reinforcement learning. The car learns to navigate from a starting position to one or more target locations while avoiding obstacles (dark areas on the map).
-
-### Architecture
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Neural Network (DQN)                     │
-│  Input (9) → 128 → 256 → 256 → 128 → Output (5)            │
-│                                                             │
-│  Input:  7 sensors + angle_to_target + distance_to_target  │
-│  Output: Q-values for [Left, Straight, Right, SharpL, SharpR] │
-└─────────────────────────────────────────────────────────────┘
-```
-
-### Parameters (My Values)
-
-#### Physics Parameters
-
-| Parameter | Value | Description |
-|-----------|-------|-------------|
-| `CAR_WIDTH` | 14 | Car width in pixels |
-| `CAR_HEIGHT` | 8 | Car height in pixels |
-| `SENSOR_DIST` | 10 | Distance sensors look ahead (pixels) |
-| `SENSOR_ANGLE` | 12 | Angle spread of sensors (degrees) |
-| `SPEED` | 2 | Forward speed (pixels/step) |
-| `TURN_SPEED` | 0.3 | Regular turn angle (degrees/step) |
-| `SHARP_TURN` | 30 | Sharp turn angle for tight corners (degrees) |
-
-#### RL Hyperparameters
-
-| Parameter | Value | Description |
-|-----------|-------|-------------|
-| `BATCH_SIZE` | 128 | Experiences sampled per training step |
-| `GAMMA` | 0.95 | Discount factor for future rewards |
-| `LR` | 0.001 | Learning rate for Adam optimizer |
-| `TAU` | 0.005 | Soft target update coefficient |
-| `EPSILON` | 1.0 → 0.001 | Exploration rate (starts at 100%, decays over time) |
-| `MAX_CONSECUTIVE_CRASHES` | 1 | Reset threshold |
-
-### Reward Structure
-
-| Event | Reward | Description |
-|-------|--------|-------------|
-| Reach Target | +100 | Successfully arrived at target |
-| Crash (dark pixel) | -100 | Hit obstacle or boundary |
-| Moving away from target | -10 | Distance increased |
-| On-road bonus | +0 to +20 | Based on center sensor reading |
-| Step penalty | -0.1 | Small cost per step |
-
-### State Representation
-
-The car's state is a 9-dimensional vector:
-
-```
-[sensor_0, sensor_1, ..., sensor_6, angle_to_target, distance_to_target]
-     ↑           7 sensors (0.0 = obstacle, 1.0 = road)              ↑
-                                          normalized angle (-1 to 1) ─┘
-                                          normalized distance (0 to 1)
-```
-
-### Key RL Concepts Demonstrated
-
-#### 1. Boundary Signal vs Reward
-- **Strong signal** (bright pixel ≈ 1.0): Car is on road
-- **Weak signal** (dark pixel < 0.4): Car crashes → -100 penalty overrides positive momentum
-
-#### 2. Epsilon (Temperature) Effect
-| Epsilon | Behavior |
-|---------|----------|
-| High (→1.0) | Random exploration, tries new strategies |
-| Low (→0.0) | Exploits learned policy, risk of local optima |
-
-#### 3. Gamma (Discount Factor) Effect
-| Gamma | Effect |
-|-------|--------|
-| High (0.99) | Long-term planning, values distant rewards |
-| Low (0.5) | Short-sighted, focuses on immediate rewards |
-
-### Running the Application
+## 🚀 Quick Start
 
 ```bash
 # Install dependencies
-pip install PyQt6 torch numpy
+pip install torch numpy PyQt6
 
 # Run the application
-python citymap_assignment.py
-```
-
-### Usage Instructions
-
-1. **Load Map**: Click "LOAD MAP" or use default `city_map.JPG`
-2. **Set Car Position**: Click on the map to place the car (starting position)
-3. **Set Target(s)**: Left-click to add targets (multiple allowed)
-4. **Finish Setup**: Right-click when done adding targets
-5. **Start Training**: Press SPACE or click "START"
-6. **Observe**: Watch the car learn to navigate!
-
-### Features
-
-- **Multi-target support**: Car learns to visit targets in sequence
-- **Prioritized replay**: Successful episodes are stored separately
-- **Real-time visualization**: Sensor indicators, reward chart, logs
-- **Soft target updates**: Stable learning with Polyak averaging
-
----
-
-## 3. CityMap TD3 Navigation (V2) 🆕
-
-### Overview
-
-An advanced version using **Twin Delayed DDPG (TD3)** for continuous control. The car learns to navigate through a city map, hitting 4 targets in sequence while avoiding walls. Achieves **~95% success rate** after just **50 episodes** of training.
-
-### Key Innovations
-
-This implementation includes several innovations beyond standard TD3 that dramatically improved learning:
-
-#### 1. Ray-Casting Sensors (Game-Changer!)
-
-Instead of checking brightness at a fixed distance (binary: road/wall), sensors **cast rays** to find actual distance to walls:
-
-```python
-# OLD (broken): Check brightness at fixed 40px distance
-val = brightness(x + cos(angle) * 40, y + sin(angle) * 40)  # Useless!
-
-# NEW (ray-casting): Find actual distance to wall
-for dist in range(1, 40):
-    if is_wall(x + cos(angle) * dist, y + sin(angle) * dist):
-        return dist / 40  # Normalized distance (0.25 = wall at 10px)
-return 1.0  # No wall within range
-```
-
-**Why this matters**: Sensor value of `0.25` now means "wall is 10 pixels away", not just "something is there". The car can finally understand road width!
-
-#### 2. Previous Steering in State (Momentum Awareness)
-
-Adding `prev_steering` to the state vector helps the network understand momentum:
-- "I was turning left" → continue or correct smoothly
-- Prevents jerky oscillating behavior
-
-#### 3. Lookahead Planning (Next Target Visible)
-
-State includes not just current target but the **next target** too:
-- While approaching Target 2, car "sees" Target 3's direction
-- Enables smarter approach angles for transitions
-
-#### 4. Dominant Progress Reward
-
-Progress toward target is multiplied by **50x** (not 10x), ensuring:
-- Going toward target: **strongly positive** reward
-- Going away from target: **strongly negative** reward
-- Shaping rewards (centering, alignment) kept minimal so progress dominates
-
-### TD3 Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                           TD3 ARCHITECTURE                              │
-├─────────────────────────────────────────────────────────────────────────┤
-│                                                                         │
-│   STATE (14 dimensions):                                                │
-│   ┌─────────────────────────────────────────────────────────────┐      │
-│   │  [0-8]  9 ray-cast sensor distances (actual wall distance!) │      │
-│   │  [9]    Previous steering action (-1 to +1)                 │      │
-│   │  [10]   Current target angle (normalized)                   │      │
-│   │  [11]   Current target distance (normalized)                │      │
-│   │  [12]   Next target angle (lookahead!)                      │      │
-│   │  [13]   Next target distance (lookahead!)                   │      │
-│   └─────────────────────────────────────────────────────────────┘      │
-│                                                                         │
-│   ACTOR (Policy Network)                                                │
-│   ┌─────────────────────────────────────────────────────────────┐      │
-│   │  State (14) → 400 → 300 → Action (1)                        │      │
-│   │  Output: Steering angle in [-1, +1] → scaled by MAX_STEERING│      │
-│   └─────────────────────────────────────────────────────────────┘      │
-│                                                                         │
-│   TWIN CRITICS (Value Networks)                                         │
-│   ┌─────────────────────────────────────────────────────────────┐      │
-│   │  Critic 1: (State + Action) → 400 → 300 → Q1               │      │
-│   │  Critic 2: (State + Action) → 400 → 300 → Q2               │      │
-│   │  Use min(Q1, Q2) to prevent overestimation                  │      │
-│   └─────────────────────────────────────────────────────────────┘      │
-│                                                                         │
-│   SENSOR LAYOUT:                                                        │
-│              -45°  -30°  -15°   0°   15°  30°  45°                      │
-│               \     \     \    |    /     /    /                        │
-│   -90° ────[              CAR              ]──── +90°                   │
-│   (left)                                      (right)                   │
-│                                                                         │
-└─────────────────────────────────────────────────────────────────────────┘
-```
-
-### Hyperparameters
-
-| Parameter | Value | Description |
-|-----------|-------|-------------|
-| `BATCH_SIZE` | 100 | Experiences sampled per training step |
-| `GAMMA` | 0.99 | Discount factor for future rewards |
-| `LR_ACTOR` | 0.001 | Learning rate for Actor network |
-| `LR_CRITIC` | 0.001 | Learning rate for Critic networks |
-| `TAU` | 0.005 | Soft target update coefficient |
-| `POLICY_NOISE` | 0.2 | Noise added to target policy (smoothing) |
-| `NOISE_CLIP` | 0.5 | Range to clip target policy noise |
-| `POLICY_FREQ` | 2 | Delayed policy update frequency |
-| `EXPL_NOISE` | 0.1 | Exploration noise STD |
-| `START_TIMESTEPS` | 1000 | Random actions before using policy |
-| `MAX_STEERING` | 7.0° | Maximum steering angle per step |
-| `MAX_SPEED` | 2.0 | Maximum forward speed (pixels/step) |
-| `SENSOR_DIST` | 40 | Maximum ray-cast distance (pixels) |
-
-### Reward Structure
-
-| Event | Reward | Description |
-|-------|--------|-------------|
-| **Crash** | -200 | Hit wall or boundary |
-| **Target 1** | +100 | First target reached |
-| **Target 2** | +200 | Second target (escalating) |
-| **Target 3** | +300 | Third target |
-| **Target 4** | +400 | Final target |
-| **All Targets Bonus** | +1000 | Completed all targets |
-| **Efficiency Bonus** | +max(0, 2000-steps) | Faster = higher reward |
-| **Progress** | ×50 | Distance change toward target |
-| **Center clear** | ×2 | Clear road ahead |
-| **Centering** | ×1 | Balanced side sensors |
-| **Alignment** | ×2 | Facing toward target |
-| **Wall proximity** | -3 | Too close to walls |
-| **Step penalty** | -0.1 | Small cost per step |
-
-### Adaptive Speed Control
-
-The car automatically adjusts speed based on situation:
-
-```python
-# Slow down when not facing target (allows turning)
-if angle > 126°: speed = 15%  # Near stop - turn in place
-if angle > 90°:  speed = 25%  # Very slow
-if angle > 45°:  speed = 50%  # Moderate
-
-# Slow down when walls are close
-if min_sensor < 0.3: speed = 30%  # Wall very close
-if min_sensor < 0.5: speed = 50%  # Wall nearby
-
-# Slow down in narrow roads
-if road_width < 1.0: speed = 50%  # Detected via side sensors
-```
-
-### Results
-
-| Metric | Value |
-|--------|-------|
-| **First ALL TARGETS** | Episode 47 |
-| **Consistent Success** | Episode 58+ |
-| **Success Rate** | ~95% |
-| **Reward (completion)** | ~52,000 - 54,000 |
-
-### Running TD3 Version
-
-```bash
 python citymap_assignment_v2.py
 ```
 
-### Key Lessons Learned
-
-1. **State representation matters more than network architecture** - Ray-casting sensors were the single biggest improvement
-2. **Progress reward must dominate** - Shaping rewards (centering, alignment) can cause "reward hacking" if too strong
-3. **Lookahead enables planning** - Seeing the next target helps approach current target from better angles
-4. **Momentum awareness helps smoothness** - Previous steering in state reduces oscillation
-
----
-
-## Theory Reference
-
-### Value Iteration (GridWorld)
-- **Tabular method**: Exact value computation for small state spaces
-- **Synchronous updates**: All states updated each iteration
-- **Guaranteed convergence**: With proper discount factor
-
-### DQN (CityMap V1)
-- **Function approximation**: Neural network approximates Q-values
-- **Experience replay**: Breaks correlation in sequential data
-- **Target network**: Stabilizes learning with delayed updates
-- **ε-greedy policy**: Balances exploration vs exploitation
-
-### TD3 (CityMap V2)
-Based on paper: *"Addressing Function Approximation Error in Actor-Critic Methods"*
-
-Three key innovations over DDPG:
-1. **Clipped Double Q-learning**: Use minimum of two Q-values to prevent overestimation
-2. **Delayed Policy Updates**: Update actor less frequently than critics for stability
-3. **Target Policy Smoothing**: Add noise to target actions to smooth Q-function
-
-```
-Actor Loss:  L = -Q1(s, actor(s))           # Maximize Q-value
-Critic Loss: L = MSE(Q1, target) + MSE(Q2, target)
-Target:      y = r + γ * min(Q1', Q2')      # Clipped double Q
-```
+**Usage:**
+1. Click on map to place the **car** (starting position)
+2. Left-click to add **targets** (up to 4 recommended)
+3. Right-click when done adding targets
+4. Press **SPACE** to start training
+5. Watch the car learn!
 
 ---
 
-## Dependencies
+## 🧠 The Strategy
+
+### Problem
+A car must navigate from a starting position to multiple targets on a city map (image), avoiding dark areas (walls/obstacles).
+
+### Solution: TD3 with Custom Innovations
+
+We use TD3 (Twin Delayed DDPG) - an actor-critic algorithm for continuous control - with several key innovations:
+
+---
+
+## 🔑 Key Innovation #1: Ray-Casting Sensors
+
+**The Problem**: Standard approach checks pixel brightness at a fixed distance. This gives almost binary information (road/wall) with no depth perception.
+
+**The Solution**: Cast rays outward until hitting a wall, returning the **actual distance**.
+
+```python
+def ray_cast(self, angle_offset):
+    """Cast a ray and return normalized distance to wall"""
+    for dist in range(1, SENSOR_DIST + 1):
+        sx = self.car_pos.x() + cos(angle) * dist
+        sy = self.car_pos.y() + sin(angle) * dist
+        
+        if is_wall(sx, sy):  # Dark pixel = wall
+            return dist / SENSOR_DIST  # 0.25 = wall at 25% of max distance
+    
+    return 1.0  # No wall within range
+```
+
+**Why it matters**:
+- `sensor = 0.25` → "Wall is 10 pixels away"
+- `sensor = 1.0` → "Clear for 40+ pixels"
+- Car can now understand **road width** = left_sensor + right_sensor
+
+---
+
+## 🔑 Key Innovation #2: Lookahead Planning
+
+**The Problem**: Car only knows current target location. After reaching Target 2, it has no idea Target 3 exists until it switches.
+
+**The Solution**: Include **next target** angle/distance in state.
+
+```python
+# State includes both current AND next target
+state = [
+    *sensors,           # 9 ray-cast distances
+    prev_steering,      # Momentum awareness
+    current_angle,      # Angle to current target
+    current_dist,       # Distance to current target
+    next_angle,         # Angle to NEXT target (lookahead!)
+    next_dist           # Distance to NEXT target
+]
+```
+
+**Why it matters**: While approaching Target 2, the car "sees" Target 3's direction and can approach from a better angle.
+
+---
+
+## 🔑 Key Innovation #3: Dominant Progress Reward
+
+**The Problem**: Shaping rewards (staying centered, clear road ahead) can overwhelm the actual goal. Car learns to drive in circles getting positive reward without reaching targets.
+
+**The Solution**: Make progress toward target **5x stronger** than all other rewards combined.
+
+```python
+# Progress is KING (multiplied by 50)
+progress = prev_dist - current_dist
+reward += progress * 50  # Going away = strongly negative!
+
+# Shaping rewards kept minimal
+reward += center_clear * 2    # Not 5
+reward += centering * 1       # Not 2
+reward += alignment * 2       # Not 3+5
+```
+
+**The math**:
+- Going toward target: `+0.5 × 50 = +25` per step
+- Going away from target: `-0.5 × 50 = -25` per step
+- Shaping rewards: ~5 per step max
+
+Now going away is **clearly negative** and the car course-corrects immediately.
+
+---
+
+## 🔑 Key Innovation #4: Adaptive Speed Control
+
+**The Problem**: Fixed speed causes crashes on sharp turns - car can't turn fast enough.
+
+**The Solution**: Automatically slow down based on situation.
+
+```python
+# Slow down when not facing target
+if angle > 126°: speed = 15%   # Almost backwards - stop and turn
+if angle > 90°:  speed = 25%   # Big turn needed
+if angle > 45°:  speed = 50%   # Moderate turn
+
+# Slow down when walls are close
+if min_sensor < 0.3: speed = 30%
+if min_sensor < 0.5: speed = 50%
+
+# Slow down in narrow roads (detected via side sensors!)
+if left_sensor + right_sensor < 1.0: speed = 50%
+```
+
+---
+
+## 📊 State Representation (14 dimensions)
 
 ```
-numpy
-torch
-PyQt6
+Index   Value                    Range
+─────   ─────                    ─────
+0-8     Ray-cast sensor distances   [0, 1] (0=wall at car, 1=clear)
+9       Previous steering action    [-1, 1]
+10      Current target angle        [-1, 1] (normalized from -180° to 180°)
+11      Current target distance     [0, 1] (normalized)
+12      Next target angle           [-1, 1]
+13      Next target distance        [0, 1]
 ```
 
-Install all:
-```bash
-pip install numpy torch PyQt6
+**Sensor Layout**:
 ```
+         -45°  -30°  -15°   0°   15°  30°  45°
+          \     \     \    |    /     /    /
+-90° ----[              CAR              ]---- +90°
+(left)                                    (right)
+```
+
+---
+
+## 💰 Reward Structure
+
+| Event | Reward | Purpose |
+|-------|--------|---------|
+| Crash | -200 | Strong penalty for hitting walls |
+| Target 1 | +100 | Reach first target |
+| Target 2 | +200 | Escalating rewards |
+| Target 3 | +300 | Later targets worth more |
+| Target 4 | +400 | Final target |
+| All Targets | +1000 | Big completion bonus |
+| Efficiency | +max(0, 2000-steps) | Faster = better |
+| Progress | ×50 | Distance change (dominant!) |
+| Step | -0.1 | Small time pressure |
+
+---
+
+## 🏗️ Architecture
+
+```
+ACTOR NETWORK (Policy)
+────────────────────────
+Input(14) → Linear(400) → ReLU → Linear(300) → ReLU → Linear(1) → Tanh
+                                                              ↓
+                                                    Steering [-1, +1]
+
+CRITIC NETWORKS (Twin Q-functions)
+──────────────────────────────────
+Input(14+1) → Linear(400) → ReLU → Linear(300) → ReLU → Linear(1) → Q-value
+                                                                    
+Two identical critics, use min(Q1, Q2) to prevent overestimation
+```
+
+---
+
+## ⚙️ Hyperparameters
+
+```python
+# TD3 Parameters
+BATCH_SIZE = 100
+GAMMA = 0.99           # Discount factor
+LR_ACTOR = 0.001       # Actor learning rate
+LR_CRITIC = 0.001      # Critic learning rate
+TAU = 0.005            # Soft update coefficient
+POLICY_NOISE = 0.2     # Target policy smoothing
+NOISE_CLIP = 0.5       # Noise clipping range
+POLICY_FREQ = 2        # Delayed policy updates
+EXPL_NOISE = 0.1       # Exploration noise
+START_TIMESTEPS = 1000 # Random exploration period
+
+# Physics Parameters
+MAX_SPEED = 2.0        # Pixels per step
+MAX_STEERING = 7.0     # Degrees per step
+SENSOR_DIST = 40       # Ray-cast range (pixels)
+```
+
+---
+
+## 📈 Training Progression
+
+```
+Episodes 0-20:   Random exploration, frequent crashes
+Episodes 20-40:  Learning to stay on roads (rewards ~1000-2000)
+Episodes 40-50:  First target hits, learning navigation
+Episodes 50+:    Consistent multi-target completion (~95% success)
+```
+
+---
+
+## 🛠️ How to Build This Yourself
+
+### Step 1: Start Simple
+- Begin with basic sensors (brightness at fixed distance)
+- Use only current target (no lookahead)
+- Simple reward: +100 target, -100 crash
+
+### Step 2: Identify Problems
+Watch the car train. Common issues:
+- **Spinning in circles**: Reward allows positive score without progress → strengthen progress reward
+- **Crashing on turns**: Can't turn fast enough → add adaptive speed control
+- **Overshooting targets**: Speed too high → slow down near targets
+- **Not understanding road width**: Sensors too simple → implement ray-casting
+
+### Step 3: Iterate on State Representation
+The #1 improvement is usually **better sensors**. Try:
+- More angles (add side sensors at ±90°)
+- Multiple distances per angle
+- Ray-casting for actual distance
+
+### Step 4: Balance Rewards
+Rule of thumb: **Progress reward should dominate everything else**
+- If car gets positive reward while going away from target → reduce shaping rewards
+- If car ignores targets → increase target rewards
+- If car is too slow → add efficiency bonus
+
+### Step 5: Add Complexity Gradually
+Only add features when you understand why they help:
+- Lookahead (next target) - helps with transitions
+- Previous action in state - helps with smooth control
+- Adaptive speed - helps with sharp turns
+
+---
+
+## 📁 File Structure
+
+```
+citymap_assignment_v2.py
+├── ReplayBuffer          # Experience storage
+├── Actor                 # Policy network
+├── Critic                # Twin Q-networks
+├── TD3                   # Algorithm implementation
+├── CarBrain              # Car logic, sensors, rewards
+├── TD3NavApp             # PyQt6 GUI application
+└── Visualization widgets # Charts, car graphics, etc.
+```
+
+---
+
+## 🔧 Customization Ideas
+
+1. **Different maps**: Load any JPG where white=road, dark=walls
+2. **More targets**: Add more than 4 targets for longer routes
+3. **Obstacles**: Add moving obstacles for dynamic navigation
+4. **Multiple cars**: Train several cars simultaneously
+5. **Competition**: Race against previous best time
+
+---
+
+## 📚 References
+
+- [TD3 Paper](https://arxiv.org/abs/1802.09477): "Addressing Function Approximation Error in Actor-Critic Methods"
+- [DDPG Paper](https://arxiv.org/abs/1509.02971): "Continuous Control with Deep Reinforcement Learning"
+
+---
+
+## 🎉 Key Takeaways
+
+1. **State representation > Network architecture**: Ray-casting sensors were the single biggest improvement
+2. **Progress must dominate shaping**: Otherwise the agent "reward hacks"
+3. **Adaptive behavior helps**: Slowing down for turns is crucial
+4. **Lookahead enables planning**: Seeing the next target improves transitions
+5. **Iterate based on observed behavior**: Watch the agent, identify failures, fix systematically
+
+Happy training! 🚗💨
+
